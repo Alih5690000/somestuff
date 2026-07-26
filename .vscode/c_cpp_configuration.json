@@ -1,0 +1,23 @@
+{
+  "configurations": [
+    {
+      "name": "Emscripten (alias)",
+      "includePath": [
+        "${workspaceFolder}/**",
+        "${workspaceFolder}/emsdk/upstream/emscripten/system/include",
+        "${workspaceFolder}/emsdk/upstream/emscripten/system/include/SDL",
+        "${workspaceFolder}/emsdk/upstream/include",
+        "${workspaceFolder}/emsdk/upstream/emscripten/system/lib/libc/musl/include",
+        "/workspaces/somestuff/emsdk/upstream/emscripten/cache/sysroot/include"
+      ],
+      "defines": [
+        "__EMSCRIPTEN__"
+      ],
+      "compilerPath": "${workspaceFolder}/emsdk/upstream/bin/clang",
+      "cStandard": "c11",
+      "cppStandard": "c++17",
+      "intelliSenseMode": "clang-x64"
+    }
+  ],
+  "version": 1
+}

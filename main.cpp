@@ -1,3 +1,4 @@
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <SDL/SDL.h>
@@ -12,12 +13,14 @@ static SDL_Window* gWindow = nullptr;
 static SDL_GLContext gGLContext = nullptr;
 GLuint Program = 0;
 GLuint vbo = 0;
+static GLint uMVPLocation = -1;
 const char* vertexShaderSource = R"(
-attribute vec2 aPos;
+uniform mat4 uMVP;
+attribute vec3 aPos;
 
 void main()
 {
-    gl_Position = vec4(aPos, 0.0, 1.0);
+    gl_Position = uMVP * vec4(aPos, 1.0);
 }
 )";
 
@@ -91,10 +94,71 @@ GLuint createProgram(const char* vertexSource, const char* fragmentSource)
     return program;
 }
 
-void DrawTriangle(GLfloat vertices[3][2],GLuint program){
+void multiplyMatrices(GLfloat out[16], const GLfloat a[16], const GLfloat b[16])
+{
+    for (int i = 0; i < 4; ++i) {
+        for (int j = 0; j < 4; ++j) {
+            out[j * 4 + i] =
+                a[0 * 4 + i] * b[j * 4 + 0] +
+                a[1 * 4 + i] * b[j * 4 + 1] +
+                a[2 * 4 + i] * b[j * 4 + 2] +
+                a[3 * 4 + i] * b[j * 4 + 3];
+        }
+    }
+}
+
+void makePerspectiveMatrix(GLfloat out[16], float fovY, float aspect, float zNear, float zFar)
+{
+    const float f = 1.0f / tan(fovY * 0.5f);
+
+    out[0] = f / aspect;
+    out[1] = 0.0f;
+    out[2] = 0.0f;
+    out[3] = 0.0f;
+
+    out[4] = 0.0f;
+    out[5] = f;
+    out[6] = 0.0f;
+    out[7] = 0.0f;
+
+    out[8] = 0.0f;
+    out[9] = 0.0f;
+    out[10] = (zFar + zNear) / (zNear - zFar);
+    out[11] = -1.0f;
+
+    out[12] = 0.0f;
+    out[13] = 0.0f;
+    out[14] = (2.0f * zFar * zNear) / (zNear - zFar);
+    out[15] = 0.0f;
+}
+
+void makeTranslationMatrix(GLfloat out[16], float x, float y, float z)
+{
+    out[0] = 1.0f;
+    out[1] = 0.0f;
+    out[2] = 0.0f;
+    out[3] = 0.0f;
+
+    out[4] = 0.0f;
+    out[5] = 1.0f;
+    out[6] = 0.0f;
+    out[7] = 0.0f;
+
+    out[8] = 0.0f;
+    out[9] = 0.0f;
+    out[10] = 1.0f;
+    out[11] = 0.0f;
+
+    out[12] = x;
+    out[13] = y;
+    out[14] = z;
+    out[15] = 1.0f;
+}
+
+void DrawTriangle(GLfloat vertices[3][3],GLuint program){
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
     glBufferData(GL_ARRAY_BUFFER,
-             sizeof(vertices)*6,
+             sizeof(GLfloat) * 9,
              vertices,
              GL_STATIC_DRAW);
     glUseProgram(program);
@@ -103,7 +167,7 @@ void DrawTriangle(GLfloat vertices[3][2],GLuint program){
 
     glVertexAttribPointer(
         0,
-        2,
+        3,
         GL_FLOAT,
         GL_FALSE,
         0,
@@ -126,13 +190,25 @@ void main_loop(void* /*arg*/) {
     SDL_GetWindowSize(gWindow, &w, &h);
     glViewport(0, 0, w, h);
     glClearColor(0.1f, 0.2f, 0.3f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-    GLfloat triangle[][2] =
+    GLfloat projection[16];
+    GLfloat view[16];
+    GLfloat mvp[16];
+    makePerspectiveMatrix(projection, 45.0f * 3.14159265f / 180.0f, (float)w / (float)h, 0.1f, 10.0f);
+    makeTranslationMatrix(view, 0.0f, 0.0f, -2.0f);
+    multiplyMatrices(mvp, projection, view);
+
+    glUseProgram(Program);
+    if (uMVPLocation >= 0) {
+        glUniformMatrix4fv(uMVPLocation, 1, GL_FALSE, mvp);
+    }
+
+    GLfloat triangle[][3] =
     {
-        { 0.0f,  0.5f },
-        {-0.5f, -0.5f },
-        { 0.5f, -0.5f }
+        { 0.0f,  0.5f ,1.f},
+        {-0.5f, -0.5f ,0.5f},
+        { 0.5f, -0.5f ,-0.5f}
     };
 
     DrawTriangle(triangle, Program);
@@ -175,8 +251,10 @@ int main(int argc, char** argv) {
     SDL_GL_MakeCurrent(gWindow, gGLContext);
 
     Program = createProgram(vertexShaderSource, fragmentShaderSource);
+    uMVPLocation = glGetUniformLocation(Program, "uMVP");
 
     glGenBuffers(1, &vbo);
+    glEnable(GL_DEPTH_TEST);
 
     SDL_GL_SetSwapInterval(1); // vsync
 
